@@ -2,6 +2,7 @@ import React, { memo } from 'react';
 import { Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { createStyles } from '../theme/createStyles';
 import { useAllowFontScaling } from '../theme/UIProvider';
+import { fitLineHeight } from '../theme/fitLineHeight';
 
 export interface KeyValueRowProps {
   /** Left side. A string or number gets the default label style; any other node renders as is. */
@@ -72,14 +73,14 @@ export const KeyValueRow = memo(
     return (
       <View style={[styles.row, merge && styles.rowText, style]} accessible={merge || undefined} testID={testID}>
         {isPrimitive(label) ? (
-          <Text allowFontScaling={allowFontScaling} style={[styles.label, labelStyle]}>
+          <Text allowFontScaling={allowFontScaling} style={[styles.label, labelStyle, fitLineHeight(styles.label, labelStyle)]}>
             {label}
           </Text>
         ) : (
           label
         )}
         {isPrimitive(value) ? (
-          <Text allowFontScaling={allowFontScaling} style={[styles.value, valueStyle]}>
+          <Text allowFontScaling={allowFontScaling} style={[styles.value, valueStyle, fitLineHeight(styles.value, valueStyle)]}>
             {value}
           </Text>
         ) : (

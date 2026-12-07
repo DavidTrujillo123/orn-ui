@@ -71,4 +71,15 @@ describe('Typography', () => {
     render(withProvider(<Caption>c</Caption>));
     expect(screen.getByText('c')).toHaveStyle({ lineHeight: 16 });
   });
+
+  it('a bigger fontSize in style scales lineHeight instead of clipping the glyphs', () => {
+    // Title: 24/30 → ratio 1.25, so fontSize 32 needs a 40pt line.
+    render(withProvider(<Title style={{ fontSize: 32 }}>t</Title>));
+    expect(screen.getByText('t')).toHaveStyle({ fontSize: 32, lineHeight: 40 });
+  });
+
+  it('a lineHeight chosen by the consumer wins over the scaled one', () => {
+    render(withProvider(<Body style={[{ fontSize: 20 }, { lineHeight: 22 }]}>b</Body>));
+    expect(screen.getByText('b')).toHaveStyle({ fontSize: 20, lineHeight: 22 });
+  });
 });

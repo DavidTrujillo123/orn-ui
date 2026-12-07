@@ -61,4 +61,15 @@ describe('KeyValueRow', () => {
     );
     expect(screen.getByTestId('row')).not.toHaveProp('accessible', true);
   });
+
+  it('a bigger fontSize in labelStyle/valueStyle scales lineHeight (a large total is not clipped)', () => {
+    // Default label/value: fontSize 12, lineHeight 16 → ratio 4/3.
+    render(
+      <UIProvider mode="light">
+        <KeyValueRow label="TOTAL" value="1058.00" labelStyle={{ fontSize: 18 }} valueStyle={{ fontSize: 20 }} />
+      </UIProvider>
+    );
+    expect(screen.getByText('TOTAL')).toHaveStyle({ fontSize: 18, lineHeight: 24 });
+    expect(screen.getByText('1058.00')).toHaveStyle({ fontSize: 20, lineHeight: 27 });
+  });
 });

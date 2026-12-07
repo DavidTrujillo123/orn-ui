@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { createStyles } from '../theme/createStyles';
 import { useAllowFontScaling, useColors } from '../theme/UIProvider';
+import { fitLineHeight } from '../theme/fitLineHeight';
 
 export interface TypographyProps extends TextProps {
   children?: React.ReactNode;
@@ -55,7 +56,13 @@ function makeVariant(
       <RNText
         allowFontScaling={allowFontScaling}
         accessibilityRole={defaultRole}
-        style={[styles[variant], { color: color || colors[defaultColor], textAlign: align }, style]}
+        style={[
+          styles[variant],
+          { color: color || colors[defaultColor], textAlign: align },
+          style,
+          // A bigger fontSize in `style` keeps the variant's line ratio instead of clipping.
+          fitLineHeight(styles[variant], style),
+        ]}
         {...props}
       >
         {children}
