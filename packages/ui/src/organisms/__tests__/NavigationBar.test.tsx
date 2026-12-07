@@ -1,11 +1,12 @@
 import React from 'react';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { UIProvider } from '../../theme/UIProvider';
+import { createTheme } from '../../theme/createTheme';
 import {
   NavigationBar,
   NAVIGATION_BAR_FLOATING_HEIGHT,
-  navigationBarFloatingOffset,
+  useNavigationBarFloatingOffset,
   type NavigationBarItem,
 } from '../NavigationBar';
 
@@ -17,6 +18,10 @@ const ITEMS: NavigationBarItem[] = [
 
 function withProvider(children: React.ReactNode) {
   return <UIProvider mode="light">{children}</UIProvider>;
+}
+
+function OffsetReader({ safeArea }: { safeArea?: boolean }) {
+  return <Text testID="offset">{useNavigationBarFloatingOffset(safeArea)}</Text>;
 }
 
 describe('NavigationBar', () => {
@@ -104,8 +109,24 @@ describe('NavigationBar', () => {
 
   it('exposes the space the floating pill needs behind the content', () => {
     expect(NAVIGATION_BAR_FLOATING_HEIGHT).toBe(64);
-    expect(navigationBarFloatingOffset()).toBe(76);
-    expect(navigationBarFloatingOffset(34)).toBe(110);
+  });
+
+  it('computes the floating offset from the live theme and insets', () => {
+    const theme = createTheme({ tokens: { spacing: { md: 24 } } });
+    const first = render(
+      <UIProvider mode="light" theme={theme} insets={{ top: 0, right: 0, bottom: 34, left: 0 }}>
+        <OffsetReader />
+      </UIProvider>
+    );
+    expect(screen.getByTestId('offset')).toHaveTextContent('122');
+    first.unmount();
+
+    render(
+      <UIProvider mode="light" theme={theme} insets={{ top: 0, right: 0, bottom: 34, left: 0 }}>
+        <OffsetReader safeArea={false} />
+      </UIProvider>
+    );
+    expect(screen.getByTestId('offset')).toHaveTextContent('88');
   });
 
   describe('variant="floating"', () => {
@@ -141,7 +162,9 @@ describe('NavigationBar', () => {
 
     it('reserves the label row on inactive tabs so the icon does not jump', () => {
       render(withProvider(<NavigationBar variant="floating" items={ITEMS} activeKey="home" onChange={() => {}} />));
-      expect(screen.getAllByTestId('navigation-bar-label-slot')).toHaveLength(ITEMS.length - 1);
+      const slots = screen.getAllByTestId('navigation-bar-label-slot', { hidden: true });
+      expect(slots).toHaveLength((ITEMS.length - 1) * 2);
+      expect(StyleSheet.flatten(slots[0]!.props.style).lineHeight).toBe(16);
       expect(screen.getByText('Home')).toBeOnTheScreen();
     });
 

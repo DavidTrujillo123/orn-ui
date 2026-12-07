@@ -12,7 +12,6 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { createStyles } from '../theme/createStyles';
-import { spacing } from '../theme/tokens';
 import { useAllowFontScaling, useColors, useInsets, useTheme } from '../theme/UIProvider';
 import { useReduceMotion } from '../theme/useReduceMotion';
 import { Icon } from '../icons/Icon';
@@ -78,12 +77,15 @@ const FLOATING_BORDER_WIDTH = 1;
 const FLOATING_Z_INDEX = 20;
 
 /**
- * Space the floating bar needs above the screen edge, without the safe-area
- * inset: pill height plus the gap under it. Add `insets.bottom` for the total
- * and use it as `paddingBottom` on the content that scrolls behind the bar.
+ * Space the floating bar occupies above the screen edge: pill height plus the
+ * gap under it and, by default, the bottom safe-area inset. Use it as the
+ * `paddingBottom` of the content behind the bar. Reads the live theme tokens,
+ * so a custom `spacing.md` is honoured.
  */
-export function navigationBarFloatingOffset(insetBottom = 0): number {
-  return NAVIGATION_BAR_FLOATING_HEIGHT + spacing.md + insetBottom;
+export function useNavigationBarFloatingOffset(safeArea = true): number {
+  const theme = useTheme();
+  const insets = useInsets();
+  return NAVIGATION_BAR_FLOATING_HEIGHT + theme.tokens.spacing.md + (safeArea ? insets.bottom : 0);
 }
 
 const useStyles = createStyles((theme) => ({
@@ -141,10 +143,15 @@ const useStyles = createStyles((theme) => ({
   // under the row (worse with only the active label visible).
   itemFloating: { justifyContent: 'center' },
   itemContent: { alignItems: 'center', justifyContent: 'center', gap: theme.tokens.spacing.xxs },
-  label: { fontSize: theme.tokens.fontSize.xs, fontWeight: theme.tokens.fontWeight.medium },
-  // In the floating pill every tab keeps the label row, even when inactive:
+  label: {
+    fontSize: theme.tokens.fontSize.xs,
+    lineHeight: theme.tokens.lineHeight.sm,
+    fontWeight: theme.tokens.fontWeight.medium,
+  },
+  // In the floating pill every tab keeps a label row, even when inactive:
   // the icon would jump ~10pt every time the label appeared without it.
-  labelSlot: { height: theme.tokens.lineHeight.sm },
+  // An invisible Text (not a fixed-height View) scales with the font.
+  labelHidden: { opacity: 0 },
   badge: {
     position: 'absolute',
     top: -theme.tokens.spacing.xs,
@@ -270,7 +277,16 @@ export const NavigationBar = memo(
             {item.label}
           </Text>
         ) : reserveSlot ? (
-          <View testID="navigation-bar-label-slot" style={styles.labelSlot} />
+          <Text
+            testID="navigation-bar-label-slot"
+            allowFontScaling={allowFontScaling}
+            numberOfLines={1}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={[styles.label, styles.labelHidden]}
+          >
+            {item.label}
+          </Text>
         ) : null}
       </>
     );

@@ -348,7 +348,7 @@
       "react-native": "./src/organisms/NavigationBar.tsx",
       "default": "./lib/module/organisms/NavigationBar.js"
     },
-    "./navigation-bar-floating-offset": {
+    "./use-navigation-bar-floating-offset": {
       "types": "./lib/typescript/organisms/NavigationBar.d.ts",
       "react-native": "./src/organisms/NavigationBar.tsx",
       "default": "./lib/module/organisms/NavigationBar.js"

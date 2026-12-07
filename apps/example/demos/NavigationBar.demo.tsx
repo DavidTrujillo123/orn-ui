@@ -57,7 +57,7 @@ function FloatingExample() {
       <Subtitle>{TABS.find((tab) => tab.key === active)?.label}</Subtitle>
       <Body style={{ marginTop: 4 }}>{SCREENS[active]}</Body>
       <Body style={{ marginTop: 12 }}>
-        Content scrolls behind the pill, which stays anchored to the bottom of the screen.
+        Use useNavigationBarFloatingOffset() to keep longer content clear of the pill.
       </Body>
       <NavigationBar
         variant="floating"
