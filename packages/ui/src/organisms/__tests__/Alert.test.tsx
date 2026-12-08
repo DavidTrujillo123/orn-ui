@@ -1,4 +1,5 @@
 import React from 'react';
+import { TouchableWithoutFeedback } from 'react-native';
 import { render, screen, fireEvent } from '@testing-library/react-native';
 import { UIProvider } from '../../theme/UIProvider';
 import { Alert, type AlertButton } from '../Alert';
@@ -12,6 +13,27 @@ describe('Alert', () => {
     const { toJSON } = render(withProvider(<Alert visible={false} title="X" />));
     // The only thing mounted is the UIProvider's root (the one that shifts with the keyboard).
     expect((toJSON() as { children: unknown } | null)?.children ?? null).toBeNull();
+  });
+
+  it('keeps its buttons reachable by screen readers (tap catchers are not focusable)', () => {
+    render(
+      withProvider(
+        <Alert visible title="Sure?" confirmText="Yes" cancelText="No" onConfirm={() => {}} onCancel={() => {}} />
+      )
+    );
+    // A focusable touchable around the card would merge title, message and
+    // buttons into one accessibility element on iOS.
+    const catchers = screen.UNSAFE_getAllByType(TouchableWithoutFeedback);
+    expect(catchers.length).toBeGreaterThan(0);
+    catchers.forEach((catcher) => expect(catcher.props.accessible).toBe(false));
+    expect(screen.getByRole('button', { name: 'No' })).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Yes' })).toBeOnTheScreen();
+  });
+
+  it('hides the decorative icon from screen readers', () => {
+    render(withProvider(<Alert visible type="question" title="Sure?" onClose={() => {}} />));
+    const icon = screen.UNSAFE_getByProps({ importantForAccessibility: 'no-hide-descendants' });
+    expect(icon.props.accessibilityElementsHidden).toBe(true);
   });
 
   it('with no buttons/shorthands, shows a single close button', () => {
@@ -86,7 +108,9 @@ describe('Alert', () => {
   it('the VoiceOver escape gesture closes it', () => {
     const onClose = jest.fn();
     render(withProvider(<Alert visible title="Invoice sent" inline onClose={onClose} />));
-    fireEvent(screen.getByRole('alert'), 'accessibilityEscape');
+    // The card is a container (not a focusable element): VoiceOver sends the
+    // escape gesture up from the focused button to it.
+    fireEvent(screen.UNSAFE_getByProps({ accessibilityRole: 'alert' }), 'accessibilityEscape');
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

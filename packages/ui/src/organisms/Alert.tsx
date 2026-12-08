@@ -125,6 +125,9 @@ function resolveButtons(props: AlertProps, labels: { confirm: string; cancel: st
   return [{ text: labels.close, onPress: onClose, variant: 'outline' }];
 }
 
+/** Responder claim for the card: swallows taps so they do not dismiss the alert. */
+const claimTouch = () => true;
+
 /**
  * Alert
  * Declarative dialog component. For imperative use (showing it from a
@@ -162,50 +165,60 @@ export const Alert = memo((props: AlertProps) => {
   const vertical = effectiveButtons.length > 2;
 
   const content = (
-    <TouchableWithoutFeedback onPress={onClose} accessibilityRole="none">
+    // The backdrop touchable only dismisses on tap. Touchables are focusable by
+    // default on iOS, which would merge the whole card into one element and hide
+    // its buttons from screen readers, so it opts out; screen readers dismiss with
+    // the escape gesture (onAccessibilityEscape).
+    <TouchableWithoutFeedback onPress={onClose} accessible={false}>
       <View style={[styles.overlay, inline && [styles.fill, styles.overlayInline]]}>
-        <TouchableWithoutFeedback>
+        {/* The card claims the touch responder so a tap on it never reaches the
+            backdrop, without becoming a focusable element itself. */}
+        <View
+          style={styles.container}
+          accessibilityRole="alert"
+          accessibilityViewIsModal
+          onAccessibilityEscape={onClose}
+          onStartShouldSetResponder={claimTouch}
+        >
+          {/* Decorative: the title already says what happened. */}
           <View
-            style={styles.container}
-            accessibilityRole="alert"
-            accessibilityViewIsModal
-            onAccessibilityEscape={onClose}
+            style={styles.iconContainer}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
           >
-            <View style={styles.iconContainer}>
-              <Icon name={ICON_BY_TYPE[type]} size={ICON_SIZE} color={iconColor[type]} />
-            </View>
-
-            <Text allowFontScaling={allowFontScaling} style={styles.title} accessibilityRole="header">
-              {title}
-            </Text>
-
-            {!!message && (
-              <Text allowFontScaling={allowFontScaling} style={styles.message}>
-                {message}
-              </Text>
-            )}
-
-            <View style={[styles.buttonContainer, vertical && styles.buttonContainerVertical]}>
-              {effectiveButtons.map((btn, index) => {
-                const isCancel = btn.style === 'cancel';
-                let variant: ButtonVariant = btn.variant || 'primary';
-                if (!btn.variant && isCancel) variant = 'outline';
-                if (!btn.variant && btn.style === 'destructive') variant = 'destructive';
-
-                return (
-                  <Button
-                    key={index}
-                    title={btn.text}
-                    onPress={btn.onPress || onClose || (() => {})}
-                    variant={variant}
-                    style={vertical ? styles.buttonVertical : styles.buttonHorizontal}
-                    textStyle={{ fontSize: theme.tokens.fontSize.md }}
-                  />
-                );
-              })}
-            </View>
+            <Icon name={ICON_BY_TYPE[type]} size={ICON_SIZE} color={iconColor[type]} />
           </View>
-        </TouchableWithoutFeedback>
+
+          <Text allowFontScaling={allowFontScaling} style={styles.title} accessibilityRole="header">
+            {title}
+          </Text>
+
+          {!!message && (
+            <Text allowFontScaling={allowFontScaling} style={styles.message}>
+              {message}
+            </Text>
+          )}
+
+          <View style={[styles.buttonContainer, vertical && styles.buttonContainerVertical]}>
+            {effectiveButtons.map((btn, index) => {
+              const isCancel = btn.style === 'cancel';
+              let variant: ButtonVariant = btn.variant || 'primary';
+              if (!btn.variant && isCancel) variant = 'outline';
+              if (!btn.variant && btn.style === 'destructive') variant = 'destructive';
+
+              return (
+                <Button
+                  key={index}
+                  title={btn.text}
+                  onPress={btn.onPress || onClose || (() => {})}
+                  variant={variant}
+                  style={vertical ? styles.buttonVertical : styles.buttonHorizontal}
+                  textStyle={{ fontSize: theme.tokens.fontSize.md }}
+                />
+              );
+            })}
+          </View>
+        </View>
       </View>
     </TouchableWithoutFeedback>
   );

@@ -1,8 +1,8 @@
-# The Alert's button ends up inside a single merged accessibility node
-# ("Invoice sent, Close", with the whole backdrop's bounding box) — there's no
-# way to tap it by text/id without ambiguity. It's tapped by coordinates,
-# computed by reading the real pixels of a screenshot (not the already scaled
-# screenshot the viewer shows), 50%,55% for this variant.
+# The Alert's title and buttons are separate accessibility nodes (until
+# 2026-12-07 the backdrop touchable merged the whole card into one node,
+# "Invoice sent, Close", and screen readers could not reach the button).
+# Checks: the button is tappable by its text, a tap on the card does not
+# dismiss, and the backdrop still dismisses.
 appId: com.anonymous.orn-ui-example
 tags:
   - behavior
@@ -17,11 +17,21 @@ tags:
 
 - tapOn: "Send invoice"
 - waitForAnimationToEnd
-- assertVisible:
-    text: ".*Invoice sent.*"
+- assertVisible: "Invoice sent"
+# A tap on the card itself is swallowed: the alert stays open.
+- tapOn: "Invoice sent"
+- waitForAnimationToEnd
+- assertVisible: "Invoice sent"
+# The button is its own node, so it is tapped by its text.
+- tapOn: "Close"
+- waitForAnimationToEnd
+- assertNotVisible: "Invoice sent"
+
 # The backdrop closes it: a point well below the dialog.
+- tapOn: "Send invoice"
+- waitForAnimationToEnd
+- assertVisible: "Invoice sent"
 - tapOn:
     point: "50%,85%"
 - waitForAnimationToEnd
-- assertNotVisible:
-    text: ".*Invoice sent.*"
+- assertNotVisible: "Invoice sent"
