@@ -1,7 +1,7 @@
 {
   "name": "orn-ui-monorepo",
   "private": true,
-  "version": "0.3.4",
+  "version": "0.3.5",
   "scripts": {
     "build": "pnpm --filter orn-ui build",
     "test": "pnpm --filter orn-ui test",

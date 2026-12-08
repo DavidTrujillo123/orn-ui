@@ -76,6 +76,12 @@ function ClearableFieldExample() {
   return <DateField label="Due date" value={dueDate} onChange={setDueDate} onClear={() => setDueDate(undefined)} />;
 }
 
+function SheetFieldExample() {
+  const [dueDate, setDueDate] = useState<Date | undefined>();
+  // The calendar rises from the bottom edge, and the form stays visible above it.
+  return <DateField label="Due date" value={dueDate} onChange={setDueDate} presentation="sheet" />;
+}
+
 function StayFieldExample() {
   const [stay, setStay] = useState<DateRange | undefined>();
   return <DateField label="Stay" mode="range" range={stay} onRangeChange={setStay} />;
@@ -94,6 +100,7 @@ export function DatePickerDemo() {
     { label: 'DateField — custom format', content: <IsoFormatExample /> },
     { label: 'DateField — onClear clears the value', content: <ClearableFieldExample /> },
     { label: 'DateField — mode="range"', content: <StayFieldExample /> },
+    { label: 'DateField — presentation="sheet"', content: <SheetFieldExample /> },
     {
       label: 'DateField — required + error',
       content: <DateField label="Due date" required onChange={() => {}} error="Pick a date to continue" />,

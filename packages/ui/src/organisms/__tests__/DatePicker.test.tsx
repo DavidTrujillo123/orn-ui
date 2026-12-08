@@ -295,6 +295,33 @@ describe('DateField', () => {
     expect(onChange.mock.calls[0][0].getDate()).toBe(20);
   });
 
+  it('presentation="sheet" opens the calendar in a BottomSheet and reports the date', () => {
+    const onChange = jest.fn();
+    render(
+      withProvider(
+        <DateField label="Due date" value={MARCH_2024} onChange={onChange} presentation="sheet" testID="due" />
+      )
+    );
+    expect(screen.queryByTestId('due-sheet')).not.toBeOnTheScreen();
+    fireEvent.press(screen.getByRole('button', { name: 'Due date, March 15, 2024' }));
+    expect(screen.getByTestId('due-sheet')).toBeOnTheScreen();
+    expect(screen.queryByTestId('modal-backdrop')).not.toBeOnTheScreen();
+    fireEvent.press(screen.getByLabelText('March 20, 2024'));
+    expect(onChange.mock.calls[0][0].getDate()).toBe(20);
+  });
+
+  it('presentation="sheet" keeps the clear button', () => {
+    const onClear = jest.fn();
+    render(
+      withProvider(
+        <DateField label="Due date" value={MARCH_2024} onChange={() => {}} onClear={onClear} presentation="sheet" />
+      )
+    );
+    fireEvent.press(screen.getByRole('button', { name: 'Due date, March 15, 2024' }));
+    fireEvent.press(screen.getByText('Clear'));
+    expect(onClear).toHaveBeenCalledTimes(1);
+  });
+
   it('does not render a clear button without onClear', () => {
     render(withProvider(<DateField label="Due date" value={MARCH_2024} onChange={() => {}} />));
     fireEvent.press(screen.getByRole('button', { name: 'Due date, March 15, 2024' }));

@@ -3,6 +3,7 @@ import { Text, TouchableOpacity, View, type StyleProp, type ViewStyle } from 're
 import { createStyles } from '../theme/createStyles';
 import { useAllowFontScaling, useColors, useLabels } from '../theme/UIProvider';
 import { Modal } from './Modal';
+import { BottomSheet } from './BottomSheet';
 import { DatePicker, type DatePickerProps, type DateRange } from './DatePicker';
 import { Button } from '../atoms/Button';
 import { Icon } from '../icons/Icon';
@@ -34,7 +35,13 @@ export interface DateFieldProps
   disabled?: boolean;
   /** Formats the date in the field. @default "Month D, YYYY" */
   format?: (date: Date) => string;
-  /** Title of the calendar modal. @default the `selectDate` from `useLabels()` */
+  /**
+   * Where the calendar opens: 'modal' is a card centered over the screen,
+   * 'sheet' a BottomSheet from the bottom edge (closer to the thumb, and the
+   * form stays visible above it). @default 'modal'
+   */
+  presentation?: 'modal' | 'sheet';
+  /** Title of the calendar modal or sheet. @default the `selectDate` from `useLabels()` */
   modalTitle?: string;
   /**
    * If provided, the modal shows a button that clears the selection and closes.
@@ -90,7 +97,9 @@ const useStyles = createStyles((theme) => ({
  * Gestalt, similarity (and Jakob's law): same box, border, height and label
  * as Input, and the same chevron as Select, so in a form it reads as one more
  * field; only the chevron says it opens something. Proximity: label, field
- * and error stack tight, as one unit.
+ * and error stack tight, as one unit. With `presentation="sheet"` the
+ * calendar rises from the bottom edge (Fitts: the days land under the thumb)
+ * and the form stays visible above it, so the date keeps its context.
  *
  * Accessibility: the name includes the label, "required" and the chosen date;
  * the error is a hint; `expanded` tells whether the calendar is open.
@@ -109,6 +118,7 @@ export const DateField = memo(
     disabled = false,
     format,
     modalTitle,
+    presentation = 'modal',
     onClear,
     clearLabel,
     containerStyle,
@@ -151,6 +161,21 @@ export const DateField = memo(
       setOpen(false);
     }, [onClear]);
 
+    const clearButton = onClear ? (
+      <Button title={clearLabel ?? labels.clear} variant="ghost" onPress={handleClear} />
+    ) : undefined;
+    const calendar = (
+      <DatePicker
+        mode={mode}
+        value={value}
+        range={range}
+        monthNames={months}
+        {...pickerProps}
+        onChange={handleChange}
+        onRangeChange={handleRangeChange}
+      />
+    );
+
     const hasValue = isRange ? !!range?.start : !!value;
     let display = emptyText;
     if (isRange && range?.start) {
@@ -192,26 +217,29 @@ export const DateField = memo(
           </Text>
         )}
 
-        <Modal
-          visible={open}
-          onClose={() => setOpen(false)}
-          title={modalTitle ?? labels.selectDate}
-          variant="overlay"
-          scrollable={false}
-          footer={
-            onClear ? <Button title={clearLabel ?? labels.clear} variant="ghost" onPress={handleClear} /> : undefined
-          }
-        >
-          <DatePicker
-            mode={mode}
-            value={value}
-            range={range}
-            monthNames={months}
-            {...pickerProps}
-            onChange={handleChange}
-            onRangeChange={handleRangeChange}
-          />
-        </Modal>
+        {presentation === 'sheet' ? (
+          <BottomSheet
+            visible={open}
+            onClose={() => setOpen(false)}
+            title={modalTitle ?? labels.selectDate}
+            scrollable={false}
+            footer={clearButton}
+            testID={testID ? `${testID}-sheet` : undefined}
+          >
+            {calendar}
+          </BottomSheet>
+        ) : (
+          <Modal
+            visible={open}
+            onClose={() => setOpen(false)}
+            title={modalTitle ?? labels.selectDate}
+            variant="overlay"
+            scrollable={false}
+            footer={clearButton}
+          >
+            {calendar}
+          </Modal>
+        )}
       </View>
     );
   }
