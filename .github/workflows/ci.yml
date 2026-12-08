@@ -1,110 +1,33 @@
 name: CI
 
-# Every push to main and every PR is checked; only a `v*` tag publishes
-# (see the last step). It used to run on tags alone, so main went unverified
-# until the next release.
+# Publishes a `v*` tag to npm. Nothing is tested here: the tagged commit was
+# already verified by checks.yml when it reached main, and this job refuses
+# to publish until that run has passed (it waits for it if main and the tag
+# were pushed together).
+#
+# The file keeps the name ci.yml because npm's trusted publisher (OIDC, no
+# token) is registered for this exact workflow file: renaming it breaks
+# publishing until the setting on npmjs.com is changed too.
 on:
   push:
-    branches: [main]
-    tags: ["*"]
-  pull_request:
+    tags: ["v*"]
 
 jobs:
-  # One runner per supported Expo SDK: installs that SDK's exact
-  # react-native/react in a sandbox and runs typecheck + tests there. This is
-  # what backs the README compatibility table, and `ci` depends on this job so
-  # a tag can't publish support for an SDK nobody verified.
-  compat:
+  publish:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        sdk: ["54", "55", "56", "57", "58"]
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile --ignore-scripts
-
-      - name: Typecheck + test the library against Expo SDK ${{ matrix.sdk }}
-        run: pnpm --filter orn-ui compat --sdk ${{ matrix.sdk }}
-
-      # The matrix above runs the library in isolation; this runs the whole
-      # example app on that SDK. It catches what a sandbox can't see: duplicate
-      # copies of react/react-native/safe-area-context when the app's SDK mixes
-      # with packages/ui devDependencies, and expo-router APIs that moved
-      # packages between SDKs. `--export` bundles with that SDK's Hermes, so a
-      # toolchain mismatch fails here too.
-      - name: Typecheck + bundle apps/example on Expo SDK ${{ matrix.sdk }}
-        run: |
-          pnpm sdk ${{ matrix.sdk }}
-          pnpm --filter example typecheck
-          pnpm sdk ${{ matrix.sdk }} --export
-
-  ci:
-    runs-on: ubuntu-latest
-    needs: compat
     permissions:
       id-token: write
       contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
-
-      - uses: pnpm/action-setup@v4
-
-      - uses: actions/setup-node@v4
         with:
-          node-version: 22
-          cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile --ignore-scripts
-
-      # The repo checklist (AGENTS.md): a component without test/demo/flow, a
-      # stale count in a README, an import that breaks zero dependencies, an
-      # atom importing an organism. Neither tsc nor jest sees any of that.
-      - name: Harness (component checklist, zero deps, layers, tokens, SDK)
-        run: pnpm harness
-
-      - name: Check subpath exports are up to date with src/
-        run: pnpm --filter orn-ui gen:exports:check
-
-      - name: Check Maestro smoke flows are up to date with the demo manifest
-        run: pnpm --filter example gen:maestro:check
-
-      # The .maestro/demos/ flows aren't tests (the suite doesn't run them), but
-      # they are generated from the same manifest: if someone adds a component
-      # and doesn't regenerate them, its doc clip doesn't exist and nobody
-      # notices until recording.
-      - name: Check Maestro demo-clip flows are up to date
-        run: pnpm --filter example gen:maestro:demos:check
-
-      - name: Typecheck orn-ui
-        run: pnpm --filter orn-ui typecheck
-
-      - name: Typecheck example app
-        run: pnpm --filter example typecheck
-
-      - name: Test (with coverage gate — 90% lines / 85% branches)
-        run: pnpm --filter orn-ui test:coverage
-
-      - name: Build orn-ui (commonjs + module + typescript)
-        run: pnpm --filter orn-ui build
-
-      - name: Smoke test the install CLI (installs --all into apps/example, typechecks it)
-        run: pnpm --filter orn-ui test:cli
+          # Full history and branches, to check the tag is on main.
+          fetch-depth: 0
 
       # A tag that doesn't match packages/ui/package.json would publish the
       # wrong version (or fail at npm with a less clear message).
       - name: Check the tag matches the package version
-        if: startsWith(github.ref, 'refs/tags/v')
         run: |
           VERSION=$(node -p "require('./packages/ui/package.json').version")
           if [ "${GITHUB_REF_NAME}" != "v${VERSION}" ]; then
@@ -112,8 +35,58 @@ jobs:
             exit 1
           fi
 
+      # Checks only runs on main and PRs: a tag on a commit that never reached
+      # main has no verified run to rely on.
+      - name: Check the tagged commit is on main
+        run: |
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "Tag ${GITHUB_REF_NAME} points to ${GITHUB_SHA}, which is not on main. Push it to main first." >&2
+            exit 1
+          fi
+
+      - name: Wait for Checks to pass on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Up to 30 minutes: the Checks run takes a few, and it may still be
+          # going if main and the tag were pushed together.
+          for attempt in $(seq 1 60); do
+            RUN=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow checks.yml --branch main \
+              --event push --commit "$GITHUB_SHA" --limit 1 --json status,conclusion,url \
+              --jq '.[0] // empty | "\(.status) \(if (.conclusion // "") == "" then "none" else .conclusion end) \(.url)"')
+            if [ -z "$RUN" ]; then
+              echo "No Checks run for ${GITHUB_SHA} on main yet (attempt ${attempt})."
+            else
+              read -r STATUS CONCLUSION URL <<< "$RUN"
+              if [ "$STATUS" = "completed" ]; then
+                if [ "$CONCLUSION" = "success" ]; then
+                  echo "Checks passed: ${URL}"
+                  exit 0
+                fi
+                echo "Checks finished as '${CONCLUSION}' for this commit: ${URL}" >&2
+                exit 1
+              fi
+              echo "Checks is ${STATUS}: ${URL} (attempt ${attempt})."
+            fi
+            sleep 30
+          done
+          echo "Timed out waiting for Checks on ${GITHUB_SHA}." >&2
+          exit 1
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Build orn-ui (commonjs + module + typescript)
+        run: pnpm --filter orn-ui build
+
       - name: Publish to npm
-        if: startsWith(github.ref, 'refs/tags/v')
         working-directory: packages/ui
         run: |
           npm install -g npm@latest

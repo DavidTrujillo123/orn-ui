@@ -199,9 +199,13 @@ pnpm --filter example gen:maestro:demos:check
 pnpm compat                       # slow: SDK 54-58, typecheck + tests each
 ```
 
-Run these locally. **CI on this repo only runs on tags** (`.github/workflows/ci.yml`),
-because that job also publishes to npm — a pull request gets no automatic
-check. The iOS E2E workflow is `workflow_dispatch` only: a macOS runner with a
+Run these locally too. On GitHub, `.github/workflows/checks.yml` runs all of
+them on every push to main and every pull request. `.github/workflows/ci.yml`
+only publishes: on a `v*` tag it checks that the tag matches the package
+version and is on main, waits for Checks to pass on that commit, then builds
+and publishes to npm, so a commit is tested once, not again for its tag. (It
+keeps the name `ci.yml` because npm's trusted publisher is registered for that
+file.) The iOS E2E workflow is `workflow_dispatch` only: a macOS runner with a
 Release build costs around twenty minutes, and it is signal, not a gate.
 
 ## Commits
