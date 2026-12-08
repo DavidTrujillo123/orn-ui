@@ -1,5 +1,5 @@
 import React from 'react';
-import { AccessibilityInfo, Text } from 'react-native';
+import { AccessibilityInfo, Keyboard, ScrollView, Text } from 'react-native';
 import { act, render, screen, fireEvent } from '@testing-library/react-native';
 import { UIProvider } from '../../theme/UIProvider';
 import { Wizard, type WizardStep } from '../Wizard';
@@ -46,6 +46,24 @@ describe('Wizard', () => {
   it('hides Back on the first step', () => {
     render(withProvider(<Wizard steps={STEPS} />));
     expect(screen.queryByRole('button', { name: 'Back' })).not.toBeOnTheScreen();
+  });
+
+  it('onExit shows Back on the first step and calls it there', () => {
+    const onExit = jest.fn();
+    const onStepChange = jest.fn();
+    render(withProvider(<Wizard steps={STEPS} onExit={onExit} onStepChange={onStepChange} />));
+    fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+    expect(onExit).toHaveBeenCalledTimes(1);
+    expect(onStepChange).not.toHaveBeenCalled();
+  });
+
+  it('with onExit, Back on a later step still goes to the previous step', () => {
+    const onExit = jest.fn();
+    render(withProvider(<Wizard steps={STEPS} onExit={onExit} />));
+    fireEvent.press(screen.getByRole('button', { name: 'Next' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByText('account content')).toBeOnTheScreen();
+    expect(onExit).not.toHaveBeenCalled();
   });
 
   it('advances with Next', () => {
@@ -146,5 +164,71 @@ describe('Wizard', () => {
     fireEvent.press(screen.getByText('Next'));
     expect(announce).toHaveBeenCalledWith('Step 2 of 2: Plan');
     announce.mockRestore();
+  });
+
+  describe('keyboard (iOS)', () => {
+    // UIProvider listens too: keep every keyboardDidHide callback and fire all.
+    let hides: Array<() => void>;
+    let removes: jest.Mock[];
+
+    beforeEach(() => {
+      hides = [];
+      removes = [];
+      jest.spyOn(Keyboard, 'addListener').mockImplementation(((event: string, cb: () => void) => {
+        if (event === 'keyboardDidHide') hides.push(cb);
+        const remove = jest.fn();
+        removes.push(remove);
+        return { remove } as never;
+      }) as never);
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    // RN's jest preset already mocks scrollTo with a jest.fn, and spyOn hands
+    // back that same mock: clear it or calls leak between tests.
+    const scrollToSpy = () => {
+      // ScrollView's typings are a function component in RN 0.88; the jest
+      // mock is a class, so its prototype is reached through `any`.
+      const spy = jest.spyOn((ScrollView as any).prototype, 'scrollTo').mockImplementation(() => {});
+      spy.mockClear();
+      return spy;
+    };
+
+    const hideKeyboard = () => act(() => hides.forEach((cb) => cb()));
+
+    function layoutScroll(offset: number, content: number, layout: number) {
+      const scroll = screen.getByTestId('wizard-content');
+      fireEvent(scroll, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 300, height: layout } } });
+      fireEvent(scroll, 'contentSizeChange', 300, content);
+      fireEvent.scroll(scroll, { nativeEvent: { contentOffset: { x: 0, y: offset } } });
+    }
+
+    it('pulls the offset back inside the content when the keyboard hides', () => {
+      const scrollTo = scrollToSpy();
+      render(withProvider(<Wizard steps={STEPS} />));
+      // Content 600, viewport 400: the last valid offset is 200. The keyboard
+      // inset had let it reach 500.
+      layoutScroll(500, 600, 400);
+      hideKeyboard();
+      expect(scrollTo).toHaveBeenCalledWith({ y: 200, animated: true });
+    });
+
+    it('leaves a valid offset alone', () => {
+      const scrollTo = scrollToSpy();
+      render(withProvider(<Wizard steps={STEPS} />));
+      layoutScroll(150, 600, 400);
+      hideKeyboard();
+      expect(scrollTo).not.toHaveBeenCalled();
+    });
+
+    it('listens only with a ScrollView, and unsubscribes on unmount', () => {
+      render(withProvider(<Wizard steps={STEPS} scrollableContent={false} />)).unmount();
+      const withoutScroll = hides.length;
+      hides = [];
+      removes = [];
+      render(withProvider(<Wizard steps={STEPS} />)).unmount();
+      expect(hides.length).toBe(withoutScroll + 1);
+      removes.forEach((remove) => expect(remove).toHaveBeenCalled());
+    });
   });
 });

@@ -223,7 +223,7 @@ hex in component styles, use `useColors()`.
 | `DatePicker` | `orn-ui/date-picker` | `mode?: 'single'\|'range'`, `value?`/`onChange?`, `range?`/`onRangeChange?`, `minDate?`, `maxDate?`, `defaultMonth?`, `monthNames?`, `weekdayNames?`, `firstDayOfWeek?: 0\|1`, `onVisibleMonthChange?` |
 | `DateField` | `orn-ui/date-field` | the `DatePicker` props behind an input: `label?`, `required?`, `placeholder?`, `error?`, `disabled?`, `format?`, `modalTitle?`, `onClear?` (renders the clear button), `clearLabel?` |
 | `TimePicker` | `orn-ui/time-picker` | `value?: {hour: 0-23, minute: 0-59}` / `onChange?`, `hourFormat?: '12h'\|'24h'` (24h), `minuteStep?` (1), `minTime?`/`maxTime?` (inclusive), `label?`, `visibleCount?` (3), `itemHeight?` (44), `disabled?` |
-| `Wizard` | `orn-ui/wizard` | `steps: {label,description?,content,canGoNext?}[]`, `current?`, `onStepChange?`, `onFinish?`, `orientation?`, `allowStepNavigation?`, `backLabel?`, `nextLabel?`, `finishLabel?`, `scrollableContent?`, `animated?` |
+| `Wizard` | `orn-ui/wizard` | `steps: {label,description?,content,canGoNext?}[]`, `current?`, `onStepChange?`, `onFinish?`, `onExit?` (Back on the first step too), `orientation?`, `allowStepNavigation?`, `backLabel?`, `nextLabel?`, `finishLabel?`, `scrollableContent?`, `animated?` |
 | `ThemeToggle` | `orn-ui/theme-toggle` | `labels?: Partial<Record<'system'\|'light'\|'dark', string>>` |
 | `NavigationBar` | `orn-ui/navigation-bar` | `items: {key,label,iconName?,badge?}[]`, `activeKey`, `onChange`, `position?: 'bottom'\|'top'`, `showLabels?`, `safeArea?`, `hideOnKeyboard?` (default `true`, Android) |
 

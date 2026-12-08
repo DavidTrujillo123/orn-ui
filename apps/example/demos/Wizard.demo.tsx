@@ -57,7 +57,9 @@ function SignupWizardExample() {
 
   return (
     <View style={{ height: 340 }}>
-      <Wizard steps={steps} nextLabel="Continue" finishLabel="Create account" onFinish={() => {}} />
+      {/* onExit keeps Back on the first step too: leave the flow there
+          (e.g. router.back()), so Back never disappears between steps. */}
+      <Wizard steps={steps} nextLabel="Continue" finishLabel="Create account" onFinish={() => {}} onExit={() => {}} />
     </View>
   );
 }

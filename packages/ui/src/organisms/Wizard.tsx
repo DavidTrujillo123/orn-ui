@@ -1,8 +1,20 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Platform, ScrollView, View, type StyleProp, type ViewStyle } from 'react-native';
+import React, { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import {
+  AccessibilityInfo,
+  Keyboard,
+  Platform,
+  ScrollView,
+  View,
+  type LayoutChangeEvent,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 import { createStyles } from '../theme/createStyles';
 import { useLabels } from '../theme/UIProvider';
 import { KeyboardHandled } from '../theme/KeyboardAvoidance';
+import { useReduceMotion } from '../theme/useReduceMotion';
 import { Steps, type StepItem } from '../molecules/Steps';
 import { Button } from '../atoms/Button';
 import { Transition } from '../atoms/Transition';
@@ -22,13 +34,19 @@ export interface WizardProps {
   onStepChange?: (index: number) => void;
   /** Called when the finish button is pressed on the last step. */
   onFinish?: () => void;
+  /**
+   * Shows the back button on the first step too, where it leaves the flow
+   * (navigate back, confirm discarding). Without it the first step has no
+   * back button.
+   */
+  onExit?: () => void;
   /** Layout of the step indicator: a row or a column. @default 'horizontal' */
   orientation?: 'horizontal' | 'vertical';
   /** What the circle of a completed step shows: a check, or its number. @default 'check' */
   completedIndicator?: 'check' | 'number';
   /** Allows returning to an already-completed step by tapping it in the indicator. @default true */
   allowStepNavigation?: boolean;
-  /** Text of the back button (hidden on the first step). @default labels.back */
+  /** Text of the back button (on the first step only with `onExit`). @default labels.back */
   backLabel?: string;
   /** Text of the next button. @default labels.next */
   nextLabel?: string;
@@ -71,7 +89,9 @@ const useStyles = createStyles((theme) => ({
  * - Continuity: the content slides in the direction of travel (a fade with
  *   Reduce Motion), so forward and back feel like a path.
  * - Proximity + Fitts's law: Back and Next share one row at the bottom, full
- *   width, within thumb reach; Next is the filled one (Von Restorff).
+ *   width, within thumb reach; Next is the filled one (Von Restorff). With
+ *   `onExit` the first step keeps the same pair, so the row doesn't change
+ *   shape between steps (Jakob: Back is always where it was).
  * - Error prevention: Next stays disabled until the step is valid, and the
  *   indicator only jumps back, never past an unvalidated step.
  * - Screen readers: each step change is announced ("Step 2 of 3: Plan").
@@ -81,6 +101,7 @@ export function Wizard({
   current: controlledCurrent,
   onStepChange,
   onFinish,
+  onExit,
   orientation = 'horizontal',
   completedIndicator = 'check',
   allowStepNavigation = true,
@@ -93,6 +114,7 @@ export function Wizard({
 }: WizardProps) {
   const styles = useStyles();
   const labels = useLabels();
+  const reduceMotion = useReduceMotion();
   const [uncontrolled, setUncontrolled] = useState(0);
   const isControlled = controlledCurrent !== undefined;
   const current = isControlled ? controlledCurrent : uncontrolled;
@@ -133,6 +155,33 @@ export function Wizard({
     entered.current = true;
     // Only a step change announces; new `steps` with the same step don't.
   }, [current]);
+
+  // iOS: automaticallyAdjustKeyboardInsets adds the keyboard's height as a
+  // bottom inset and removes it when the keyboard hides, but leaves the
+  // offset where it was. Scrolled to the end, that left a blank band the
+  // size of the keyboard above the footer until the next drag. Once the
+  // keyboard is gone, pull the offset back inside the content.
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const metrics = useRef({ offset: 0, content: 0, layout: 0 });
+  useEffect(() => {
+    if (Platform.OS !== 'ios' || !scrollableContent) return undefined;
+    const subscription = Keyboard.addListener('keyboardDidHide', () => {
+      const { offset, content, layout } = metrics.current;
+      const max = Math.max(0, content - layout);
+      if (offset > max) scrollRef.current?.scrollTo({ y: max, animated: !reduceMotion });
+    });
+    return () => subscription.remove();
+  }, [scrollableContent, reduceMotion]);
+
+  const handleScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    metrics.current.offset = event.nativeEvent.contentOffset.y;
+  }, []);
+  const handleContentSize = useCallback((_width: number, height: number) => {
+    metrics.current.content = height;
+  }, []);
+  const handleLayout = useCallback((event: LayoutChangeEvent) => {
+    metrics.current.layout = event.nativeEvent.layout.height;
+  }, []);
 
   const activeStep = steps[current];
   const isFirst = current === 0;
@@ -177,8 +226,13 @@ export function Wizard({
           fields. */}
       {scrollableContent ? (
         <ScrollView
+          ref={scrollRef}
           testID="wizard-content"
           style={styles.content}
+          onScroll={handleScroll}
+          scrollEventThrottle={16}
+          onContentSizeChange={handleContentSize}
+          onLayout={handleLayout}
           contentContainerStyle={styles.contentInner}
           nestedScrollEnabled
           keyboardShouldPersistTaps="handled"
@@ -194,8 +248,13 @@ export function Wizard({
       )}
 
       <View style={styles.footer}>
-        {!isFirst && (
-          <Button title={backLabel ?? labels.back} variant="outline" onPress={() => goTo(current - 1)} style={styles.footerButton} />
+        {(!isFirst || !!onExit) && (
+          <Button
+            title={backLabel ?? labels.back}
+            variant="outline"
+            onPress={isFirst ? () => onExit?.() : () => goTo(current - 1)}
+            style={styles.footerButton}
+          />
         )}
         <Button
           title={isLast ? (finishLabel ?? labels.finish) : (nextLabel ?? labels.next)}
